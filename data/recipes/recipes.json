@@ -1,0 +1,4 @@
+[
+  {"id":"bridge","name":"Stonewood Bridge","cost":{"wood":2,"stone":2},"footprint":[5.0,0.35,2.0]},
+  {"id":"shelter","name":"Wanderer Shelter","cost":{"wood":3,"bricks":2},"footprint":[3.0,2.4,3.0]}
+]

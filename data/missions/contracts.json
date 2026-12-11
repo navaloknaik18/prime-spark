@@ -1,0 +1,10 @@
+[
+  {"id":"collect_seeds","category":"collect","target":"seeds","amount":2,"title":"Gather living seeds","reward":"water","reward_amount":2},
+  {"id":"restore_patch","category":"restore","target":"any","amount":1,"title":"Restore a nature patch","reward":"seeds","reward_amount":2},
+  {"id":"discover_landmark","category":"discover","target":"any","amount":1,"title":"Find an ancient landmark","reward":"energy","reward_amount":1},
+  {"id":"build_bridge","category":"build","target":"bridge","amount":1,"title":"Build a bridge","reward":"wood","reward_amount":2},
+  {"id":"collect_region_resource","category":"collect","target":"region_resource","amount":1,"title":"Study this region’s energy","reward":"sunlight","reward_amount":1},
+  {"id":"restore_second_patch","category":"restore","target":"any","amount":1,"title":"Nurture another patch","reward":"stone","reward_amount":2},
+  {"id":"collect_water","category":"collect","target":"water","amount":2,"title":"Gather clean water","reward":"bricks","reward_amount":2},
+  {"id":"find_another_landmark","category":"discover","target":"any","amount":1,"title":"Uncover another hidden place","reward":"crystal","reward_amount":1}
+]

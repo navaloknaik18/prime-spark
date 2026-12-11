@@ -1,0 +1,382 @@
+extends Node3D
+
+@export var region_id: String = "shadow_valley"
+
+var _config: Dictionary
+var _environment: Environment
+var _sun: DirectionalLight3D
+var _flora: Array[MeshInstance3D] = []
+var _river_material: StandardMaterial3D
+var _wildlife_added := false
+var _day_phase := 0.18
+var _restored := false
+
+const PICKUP_POSITIONS := [
+	Vector3(-3, 0, 0), Vector3(3, 0, -2), Vector3(-7, 0, -6), Vector3(7, 0, -8),
+	Vector3(-9, 0, 2), Vector3(9, 0, 3), Vector3(-4, 0, -15), Vector3(5, 0, -16),
+	Vector3(0, 0, -23), Vector3(-10, 0, -13), Vector3(10, 0, -14),
+	Vector3(-12, 0, -27), Vector3(12, 0, -27)
+]
+
+
+func _ready() -> void:
+	add_to_group("region_root")
+	_config = RegionCatalog.get_region(region_id)
+	GameState.set_active_region(region_id)
+	_restored = GameState.is_region_restored(region_id)
+	_build_environment()
+	_build_ground()
+	_build_hills()
+	_build_architecture()
+	_build_vegetation()
+	_build_pickups()
+	_build_restoration_patches()
+	_build_discovery()
+	_build_world_heart()
+	_spawn_saved_structures()
+	_spawn_player()
+	_spawn_hud()
+	refresh_restoration()
+
+
+func _process(delta: float) -> void:
+	_day_phase = fposmod(_day_phase + delta / 240.0, 1.0)
+	var daylight := maxf(0.0, sin(_day_phase * TAU - PI * 0.5))
+	if not _restored:
+		daylight *= 0.2
+	_environment.background_color = _config.night_sky.lerp(_config.day_sky, daylight)
+	_environment.ambient_light_color = _config.night_sky.lightened(0.25).lerp(_config.day_sky, daylight)
+	_environment.ambient_light_energy = lerpf(0.22, 0.85, daylight)
+	_sun.light_energy = lerpf(0.08, 1.15, daylight)
+	_sun.light_color = Color(0.48, 0.57, 0.88).lerp(Color(1.0, 0.82, 0.58), daylight)
+	_sun.rotation.y += delta * 0.002
+
+
+func _build_environment() -> void:
+	var world := WorldEnvironment.new()
+	_environment = Environment.new()
+	_environment.background_mode = Environment.BG_COLOR
+	_environment.background_color = _config.night_sky
+	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_environment.ambient_light_color = _config.night_sky.lightened(0.25)
+	_environment.ambient_light_energy = 0.3
+	_environment.fog_enabled = true
+	_environment.fog_light_color = _config.night_sky.lightened(0.35)
+	_environment.fog_density = 0.006
+	world.environment = _environment
+	add_child(world)
+	_sun = DirectionalLight3D.new()
+	_sun.rotation = Vector3(deg_to_rad(-47), deg_to_rad(-25), 0.0)
+	_sun.shadow_enabled = true
+	_sun.directional_shadow_max_distance = 34.0
+	add_child(_sun)
+
+
+func _build_ground() -> void:
+	var ground := StaticBody3D.new()
+	ground.name = "Ground"
+	var collision := CollisionShape3D.new()
+	var box_shape := BoxShape3D.new()
+	box_shape.size = Vector3(72, 2, 72)
+	collision.shape = box_shape
+	collision.position.y = -1.0
+	ground.add_child(collision)
+	var floor_mesh := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(72, 72)
+	floor_mesh.mesh = plane
+	floor_mesh.material_override = _material(_config.ground, 0.92)
+	ground.add_child(floor_mesh)
+	add_child(ground)
+	for index in range(7):
+		var path_stone := MeshInstance3D.new()
+		var stone := BoxMesh.new()
+		stone.size = Vector3(2.2, 0.12, 1.5)
+		path_stone.mesh = stone
+		path_stone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		path_stone.position = Vector3(sin(index * 0.7) * 1.3, 0.02, 1.0 - index * 3.8)
+		path_stone.material_override = _material(_config.ground.lightened(0.12), 0.82)
+		add_child(path_stone)
+
+
+func _build_hills() -> void:
+	for index in range(14):
+		var hill := MeshInstance3D.new()
+		var mesh := SphereMesh.new()
+		mesh.radius = 1.0
+		mesh.height = 2.0
+		hill.mesh = mesh
+		hill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var side := -1.0 if index % 2 == 0 else 1.0
+		hill.position = Vector3(side * (17.0 + float(index % 3) * 3.0), 2.0 + float(index % 4), -28.0 + float(index) * 4.2)
+		hill.scale = Vector3(5.5 + float(index % 4), 4.5 + float(index % 3), 7.0)
+		hill.material_override = _material(_config.palette.darkened(0.25 + float(index % 3) * 0.06), 1.0)
+		add_child(hill)
+
+
+func _build_architecture() -> void:
+	var stone_material := _material(Color(0.35, 0.37, 0.42), 0.9)
+	var gate := Node3D.new()
+	gate.name = "Original_%s_Sanctuary" % region_id
+	gate.position = Vector3(0, 0, -11)
+	add_child(gate)
+	for side in [-1.0, 1.0]:
+		_add_box(gate, Vector3(side * 2.3, 1.5, 0), Vector3(0.65, 3.0, 0.7), stone_material)
+		_add_box(gate, Vector3(side * 2.3, 3.1, 0), Vector3(0.85, 0.25, 0.9), _material(_config.accent.darkened(0.35), 0.8))
+	_add_box(gate, Vector3(0, 3.15, 0), Vector3(5.2, 0.65, 0.85), stone_material)
+	_add_box(gate, Vector3(0, 3.62, 0), Vector3(6.3, 0.18, 1.15), _material(_config.accent.darkened(0.3), 0.8))
+	# Region-specific silhouettes are composed from original primitive forms.
+	match region_id:
+		"shadow_valley":
+			_add_box(self, Vector3(-7, 0.55, -14), Vector3(4.2, 1.1, 2.5), stone_material)
+			_add_box(self, Vector3(7, 0.25, -18), Vector3(7.0, 0.35, 2.2), stone_material)
+			for crystal_position in [Vector3(-5, 0.8, -19), Vector3(5, 0.6, -14), Vector3(-9, 0.7, -8)]:
+				_add_sphere(self, crystal_position, 0.42, _config.accent, true)
+		"forgotten_forest":
+			for index in range(5):
+				_add_tree(Vector3(-4.0 + index * 2.0, 0, -18.0 - float(index % 2) * 2.0), true)
+		"silent_river":
+			_add_box(self, Vector3(0, 0.1, -5), Vector3(8, 0.28, 2.6), stone_material)
+			_add_box(self, Vector3(0, 0.18, -5), Vector3(8.5, 0.1, 3.0), _material(_config.accent, 0.8))
+			var river := MeshInstance3D.new()
+			var river_plane := PlaneMesh.new()
+			river_plane.size = Vector2(6.0, 52.0)
+			river.mesh = river_plane
+		river.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			river.position = Vector3(10.0, 0.04, -11.0)
+			_river_material = _material(Color(0.025, 0.13, 0.28), 0.24)
+			river.material_override = _river_material
+			add_child(river)
+		"broken_lands":
+			for index in range(4):
+				_add_box(self, Vector3(-7 + index * 4, 0.35, -22), Vector3(3.7, 0.7, 1.2), stone_material)
+		"ancient_heights":
+			for index in range(6):
+				_add_box(self, Vector3(0, 0.12 + index * 0.42, -19 - index * 1.1), Vector3(5.5, 0.22, 1.4), stone_material)
+			_add_box(self, Vector3(7, 2.2, -19), Vector3(1.3, 4.4, 1.3), _material(_config.accent, 0.7))
+		"lost_civilization":
+			for x in [-5.0, 5.0]:
+				for z in [-15.0, -21.0]:
+					_add_box(self, Vector3(x, 1.7, z), Vector3(0.6, 3.4, 0.6), stone_material)
+		"moonlit_gardens":
+			for side in [-1.0, 1.0]:
+				_add_box(self, Vector3(side * 5.0, 1.5, -17), Vector3(0.22, 3.0, 0.22), _material(_config.accent, 0.6))
+				_add_sphere(self, Vector3(side * 5.0, 3.4, -17), 0.35, _config.plant, true)
+
+
+func _build_vegetation() -> void:
+	for index in range(18):
+		var side := -1.0 if index % 2 == 0 else 1.0
+		var z := -2.0 - float(index) * 1.45
+		var x := side * (7.0 + float(index % 4) * 1.8)
+		_add_tree(Vector3(x, 0, z), false)
+	for index in range(22):
+		var flower := _add_sphere(self, Vector3(sin(index * 8.4) * 12.0, 0.24, -2.0 - float(index % 14) * 1.7), 0.18, _config.plant, true)
+		flower.set_meta("restoration_flower", true)
+		_flora.append(flower)
+		flower.visible = _restored
+
+
+func _add_tree(at: Vector3, monument: bool) -> void:
+	var tree := Node3D.new()
+	tree.position = at
+	add_child(tree)
+	var trunk := MeshInstance3D.new()
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 0.16 if not monument else 0.42
+	trunk_mesh.bottom_radius = 0.3 if not monument else 0.75
+	trunk_mesh.height = 2.7 if not monument else 6.0
+	trunk.mesh = trunk_mesh
+	trunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	trunk.position.y = trunk_mesh.height * 0.5
+	trunk.material_override = _material(Color(0.24, 0.18, 0.16), 0.95)
+	tree.add_child(trunk)
+	var trunk_body := StaticBody3D.new()
+	var trunk_collision := CollisionShape3D.new()
+	var trunk_shape := CylinderShape3D.new()
+	trunk_shape.radius = trunk_mesh.bottom_radius
+	trunk_shape.height = trunk_mesh.height
+	trunk_collision.shape = trunk_shape
+	trunk_collision.position.y = trunk_mesh.height * 0.5
+	trunk_body.add_child(trunk_collision)
+	tree.add_child(trunk_body)
+	var crown := MeshInstance3D.new()
+	var crown_mesh := SphereMesh.new()
+	crown_mesh.radius = 1.1 if not monument else 2.2
+	crown_mesh.height = crown_mesh.radius * 2.0
+	crown.mesh = crown_mesh
+	crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	crown.position.y = trunk_mesh.height + crown_mesh.radius * 0.55
+	crown.scale = Vector3(1.0, 1.35, 0.9)
+	crown.material_override = _material(_config.palette.darkened(0.2), 0.95)
+	tree.add_child(crown)
+	_flora.append(crown)
+
+
+func _build_pickups() -> void:
+	var resources: Array[String] = [str(_config.resource), str(_config.resource), "seeds", "water", "wood", "stone", "bricks", "energy", "sunlight", "crystal", "metal", "seeds", "water"]
+	for index in range(resources.size()):
+		var pickup := Area3D.new()
+		pickup.set_script(load("res://scripts/resources/resource_pickup.gd"))
+		pickup.set("region_id", region_id)
+		pickup.set("node_id", "%s_resource_%02d" % [region_id, index])
+		pickup.set("resource_id", resources[index])
+		var amount := 1
+		if resources[index] in ["wood", "stone", "bricks"]:
+			amount = 3
+		elif resources[index] in ["seeds", "water"]:
+			amount = 2
+		pickup.set("amount", amount)
+		pickup.set("glow_color", _resource_color(resources[index]))
+		pickup.position = PICKUP_POSITIONS[index]
+		add_child(pickup)
+
+
+func _build_restoration_patches() -> void:
+	var positions := [Vector3(-5, 0, -3), Vector3(5, 0, -7), Vector3(0, 0, -23)]
+	for index in range(positions.size()):
+		var patch := Area3D.new()
+		patch.set_script(load("res://scripts/restoration/restoration_patch.gd"))
+		patch.set("region_id", region_id)
+		patch.set("patch_id", "%s_patch_%02d" % [region_id, index])
+		patch.position = positions[index]
+		add_child(patch)
+
+
+func _build_discovery() -> void:
+	var positions := [Vector3(0, 0, -10), Vector3(-12, 0, -20), Vector3(12, 0, -24)]
+	for index in range(_config.landmarks.size()):
+		var marker := Area3D.new()
+		marker.set_script(load("res://scripts/world/discovery_marker.gd"))
+		marker.set("region_id", region_id)
+		marker.set("landmark_name", str(_config.landmarks[index]))
+		marker.set("marker_id", "%s_landmark_%02d" % [region_id, index])
+		marker.position = positions[index]
+		add_child(marker)
+		var plaque := _add_box(self, positions[index] + Vector3(0, 1.05, 0.2), Vector3(1.6, 0.9, 0.15), _material(_config.accent.darkened(0.3), 0.9))
+		plaque.name = "LandmarkPlaque_%02d" % index
+
+
+func _build_world_heart() -> void:
+	var heart := Area3D.new()
+	heart.set_script(load("res://scripts/world/world_heart.gd"))
+	heart.set("region_id", region_id)
+	heart.set("heart_name", "World Heart of %s" % _config.name)
+	heart.position = Vector3(0, 0, -24)
+	add_child(heart)
+
+
+func _spawn_player() -> void:
+	var player_scene: PackedScene = load("res://scenes/player/lumi_graybox.tscn")
+	var player := player_scene.instantiate()
+	player.position = Vector3(0, 0, 5)
+	add_child(player)
+
+
+func _spawn_saved_structures() -> void:
+	for record in GameState.get_progress(region_id).get("structures", []):
+		if not record is Dictionary:
+			continue
+		var coordinates: Array = record.get("position", [0.0, 0.0, 0.0])
+		if coordinates.size() != 3:
+			continue
+		var structure := StaticBody3D.new()
+		structure.set_script(load("res://scripts/world/built_structure.gd"))
+		structure.set("structure_id", str(record.get("id", "bridge")))
+		structure.position = Vector3(float(coordinates[0]), float(coordinates[1]), float(coordinates[2]))
+		add_child(structure)
+
+
+func _spawn_hud() -> void:
+	var hud_scene: PackedScene = load("res://scenes/ui/game_hud.tscn")
+	add_child(hud_scene.instantiate())
+
+
+func refresh_restoration() -> void:
+	_restored = GameState.is_region_restored(region_id)
+	for flora in _flora:
+		if is_instance_valid(flora):
+			var material := flora.material_override as StandardMaterial3D
+			if material:
+				material.albedo_color = _config.plant if _restored else _config.palette.darkened(0.2)
+				material.emission_enabled = _restored
+				material.emission = _config.plant if _restored else Color.BLACK
+				material.emission_energy_multiplier = 0.25
+				flora.visible = _restored if flora.has_meta("restoration_flower") else true
+	if is_instance_valid(_environment):
+		_environment.fog_light_color = _config.day_sky if _restored else _config.night_sky.lightened(0.35)
+	if is_instance_valid(_river_material):
+		_river_material.albedo_color = Color(0.12, 0.72, 0.84) if _restored else Color(0.025, 0.13, 0.28)
+	if _restored and not _wildlife_added:
+		_wildlife_added = true
+		for index in range(3):
+			var wildlife := Node3D.new()
+			wildlife.set_script(load("res://scripts/world/wildlife_actor.gd"))
+			wildlife.set("plumage", [_config.plant, _config.accent, Color(1.0, 0.78, 0.36)][index])
+			wildlife.position = Vector3(-3.0 + index * 3.0, 0, -5.0 - index * 2.0)
+			add_child(wildlife)
+
+
+func _resource_color(resource_id: String) -> Color:
+	match resource_id:
+		"seeds":
+			return Color(0.4, 0.92, 0.35)
+		"water":
+			return Color(0.2, 0.72, 1.0)
+		"wood":
+			return Color(0.58, 0.34, 0.18)
+		"stone":
+			return Color(0.66, 0.7, 0.76)
+		"bricks":
+			return Color(0.86, 0.4, 0.25)
+		"metal":
+			return Color(0.7, 0.8, 0.9)
+		"energy":
+			return Color(1.0, 0.34, 0.84)
+		"sunlight":
+			return Color(1.0, 0.78, 0.25)
+		_:
+			return _config.accent
+
+
+func _material(color: Color, roughness: float) -> StandardMaterial3D:
+	var result := StandardMaterial3D.new()
+	result.albedo_color = color
+	result.roughness = roughness
+	return result
+
+
+func _add_box(parent: Node3D, at: Vector3, size: Vector3, material: Material) -> MeshInstance3D:
+	var body := StaticBody3D.new()
+	body.position = at
+	parent.add_child(body)
+	var instance := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	instance.mesh = mesh
+	instance.material_override = material
+	body.add_child(instance)
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	collision.shape = shape
+	body.add_child(collision)
+	return instance
+
+
+func _add_sphere(parent: Node3D, at: Vector3, radius: float, color: Color, emissive: bool) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	instance.mesh = mesh
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	instance.position = at
+	var material := _material(color, 0.75)
+	if emissive:
+		material.emission_enabled = true
+		material.emission = color
+		material.emission_energy_multiplier = 0.35
+	instance.material_override = material
+	parent.add_child(instance)
+	return instance
