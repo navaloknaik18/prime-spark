@@ -34,6 +34,18 @@ godot --headless --path . --export-release "Web" web-build/index.html
 
 Serve `web-build/` from a local HTTP server to test it; opening the HTML file directly with `file://` does not provide the browser APIs Godot needs. For browser errors, inspect the developer console. See the [Godot Web export guide](https://docs.godotengine.org/en/4.8/tutorials/export/exporting_for_web.html).
 
+## Render Gunicorn web service
+
+This repository includes a Docker-based Render web service. The Docker build downloads the matching Godot 4.8 Linux editor and web export templates, imports the project, exports it to `web-build/`, then runs Flask under Gunicorn to serve the static export. Gunicorn is only the HTTP file server; it does not run Godot or add multiplayer/backend features.
+
+1. In Render, choose **New → Blueprint** and connect `navaloknaik18/prime-spark`.
+2. Select the repository's `render.yaml` and apply the Blueprint. It creates a free Docker web service named `prime-spark`.
+3. Wait for the first Docker build to finish, then open the service's `onrender.com` URL. Render checks `/healthz` after startup.
+
+The same service can be created manually as a Docker Web Service using the repository root as its context and `Dockerfile` as its Dockerfile path. The container starts Gunicorn with `app:app` and binds to Render's `$PORT`.
+
+Render's free web services can spin down after inactivity and take about a minute to wake. Game saves remain in each player's browser storage; they are not stored by this server. See [Render Docker deployments](https://render.com/docs/docker), [Blueprint specification](https://render.com/docs/blueprint-spec), and [free service limits](https://render.com/docs/free).
+
 ## Limits
 
 This is a static web deployment. It does not provide accounts, cloud saves, matchmaking, multiplayer, analytics, or a remote economy service. A future online service would require separate design, privacy/security decisions, and backend hosting. The browser build also needs visual/performance testing on target browsers before being described as broadly supported.

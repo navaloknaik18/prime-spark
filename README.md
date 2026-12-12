@@ -12,6 +12,8 @@ LIGHTBORN is an original, single-player third-person exploration and world-resto
 
 The Web export and GitHub Pages deployment are configured in [Web Deployment](documentation/WEB_DEPLOYMENT.md). After the first successful Pages workflow, open [LIGHTBORN Web](https://navaloknaik18.github.io/prime-spark/). Browser saves stay local to that browser and do not sync with the desktop build.
 
+To host the browser build as a Gunicorn web service on Render, use the included [`render.yaml`](render.yaml) Blueprint or follow the [Render deployment steps](documentation/WEB_DEPLOYMENT.md#render-gunicorn-web-service). The Docker build exports the Godot project and runs Gunicorn to serve the files.
+
 The project uses Godot's built-in Compatibility renderer and has no third-party Godot plugins. The runtime uses the included GLB character; Blender is only needed to edit or regenerate the original character source.
 
 ## Restoration journey
