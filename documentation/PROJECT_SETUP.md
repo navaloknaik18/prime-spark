@@ -4,6 +4,8 @@
 
 LIGHTBORN is a Godot 4.8 project using the built-in Compatibility renderer. It targets a 1280×720 logical viewport and has no third-party Godot addons. Windows selects ANGLE for Compatibility because the native Intel OpenGL path crashed on the test machine; other platforms use their defaults. Open this directory in Godot 4.8 and run the configured main scene to play.
 
+The repository also includes a single-threaded Web export preset and a GitHub Pages Actions workflow. See [Web Deployment](WEB_DEPLOYMENT.md) for browser requirements, browser-local saves, and the one-time Pages publishing-source setting.
+
 ## Current implementation
 
 The project contains the seven-region playable restoration journey described in [Playable build status](PLAYABLE_PROTOTYPE.md): LUMI's third-person controller and animated model, gathering, planting and tree growth, regional objectives, discoveries, World Hearts, unlocks, rotating contracts, a credit ledger, task board, restoration shop, placement validation, save recovery, and menu/HUD flows. The terrain uses lightweight generated meshes to keep the Compatibility renderer practical on integrated graphics.

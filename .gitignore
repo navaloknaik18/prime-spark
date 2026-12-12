@@ -3,9 +3,9 @@
 
 # Godot exports
 export.cfg
-export_presets.cfg
 /build/
 /dist/
+/web-build/
 
 # Blender backups and temporary files
 *.blend1

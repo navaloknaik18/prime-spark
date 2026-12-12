@@ -8,6 +8,10 @@ LIGHTBORN is an original, single-player third-person exploration and world-resto
 2. Open this folder in Godot and press **F6/F5** (or the Play button) to run the project.
 3. Select **New Journey**. Progress is stored in Godot's per-user data folder; Continue resumes the saved journey.
 
+### Play in a browser
+
+The Web export and GitHub Pages deployment are configured in [Web Deployment](documentation/WEB_DEPLOYMENT.md). After the first successful Pages workflow, open [LIGHTBORN Web](https://navaloknaik18.github.io/prime-spark/). Browser saves stay local to that browser and do not sync with the desktop build.
+
 The project uses Godot's built-in Compatibility renderer and has no third-party Godot plugins. The runtime uses the included GLB character; Blender is only needed to edit or regenerate the original character source.
 
 ## Restoration journey
