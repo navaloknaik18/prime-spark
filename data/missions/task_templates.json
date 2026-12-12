@@ -1,0 +1,36 @@
+{
+  "daily": [
+    {"id":"gather_seeds","category":"collect","target":"seeds","amount":2,"title":"Gather living seeds","credits":10},
+    {"id":"gather_water","category":"collect","target":"water","amount":2,"title":"Find clean water","credits":10},
+    {"id":"gather_wood","category":"collect","target":"wood","amount":2,"title":"Collect fallen timber","credits":10},
+    {"id":"gather_stone","category":"collect","target":"stone","amount":2,"title":"Find sound building stone","credits":10},
+    {"id":"gather_bricks","category":"collect","target":"bricks","amount":2,"title":"Recover old bricks","credits":10},
+    {"id":"gather_metal","category":"collect","target":"metal","amount":1,"title":"Recover a useful metal piece","credits":10},
+    {"id":"gather_energy","category":"collect","target":"energy","amount":1,"title":"Gather a trace of old energy","credits":10},
+    {"id":"gather_sunlight","category":"collect","target":"sunlight","amount":1,"title":"Find a sunlight shard","credits":10},
+    {"id":"gather_crystal","category":"collect","target":"crystal","amount":1,"title":"Collect a fallen crystal","credits":10},
+    {"id":"explore_ridge","category":"discover","target":"any","amount":1,"title":"Explore a landmark along the ridge","credits":20},
+    {"id":"explore_ruin","category":"discover","target":"any","amount":1,"title":"Search a forgotten ruin","credits":20},
+    {"id":"explore_garden","category":"discover","target":"any","amount":1,"title":"Find a trace of an ancient garden","credits":20},
+    {"id":"explore_waterway","category":"discover","target":"any","amount":1,"title":"Follow the old waterway","credits":20},
+    {"id":"explore_monument","category":"discover","target":"any","amount":1,"title":"Record an ancient monument","credits":20},
+    {"id":"restore_grove","category":"restore","target":"any","amount":1,"title":"Restore one damaged patch","credits":35},
+    {"id":"restore_seedling","category":"restore","target":"any","amount":1,"title":"Nurture a new seedling","credits":35},
+    {"id":"restore_green","category":"restore","target":"any","amount":1,"title":"Bring green life back to the soil","credits":35},
+    {"id":"restore_tree","category":"restore","target":"any","amount":1,"title":"Help a young tree take root","credits":35},
+    {"id":"build_bridge","category":"build","target":"bridge","amount":1,"title":"Repair a small crossing","credits":75},
+    {"id":"build_shelter","category":"build","target":"shelter","amount":1,"title":"Build a refuge for travelers","credits":75},
+    {"id":"build_any","category":"build","target":"any","amount":1,"title":"Make a useful place for the community","credits":75},
+    {"id":"restore_river","region":"silent_river","category":"water_restore","target":"any","amount":1,"title":"Restore a blocked river channel","credits":60}
+  ],
+  "weekly": [
+    {"id":"weekly_landmarks","category":"discover","target":"any","amount":3,"title":"Map three forgotten landmarks","credits":100},
+    {"id":"weekly_restore","category":"restore","target":"any","amount":3,"title":"Restore three patches of nature","credits":100},
+    {"id":"weekly_heart","category":"heart","target":"any","amount":1,"title":"Awaken this region’s World Heart","credits":250},
+    {"id":"weekly_build","category":"build","target":"any","amount":2,"title":"Rebuild two places for the community","credits":150},
+    {"id":"weekly_resources","category":"collect","target":"region_resource","amount":6,"title":"Gather six regional materials","credits":60},
+    {"id":"weekly_seeds","category":"collect","target":"seeds","amount":8,"title":"Gather seeds for a living canopy","credits":60},
+    {"id":"weekly_water","category":"collect","target":"water","amount":8,"title":"Carry water to damaged land","credits":60},
+    {"id":"weekly_river","region":"silent_river","category":"water_restore","target":"any","amount":2,"title":"Reconnect two river channels","credits":120}
+  ]
+}

@@ -12,7 +12,7 @@ The project uses Godot's built-in Compatibility renderer and has no third-party 
 
 ## Restoration journey
 
-Every region has a resource objective, discoverable landmark, restoration patches, and a World Heart. Gather seeds and water to plant and grow trees, restore a patch, and meet the heart's resource requirement. Awakening hearts unlocks the regions in sequence. Region progress, mature planted trees, resources, unlocks, and placed structures persist in the save file. The final region remains available after the journey is complete.
+Every region has a resource objective, discoverable landmarks, restoration patches, and a World Heart. Gather seeds and water to plant and grow trees, restore a patch, and meet the heart's resource requirement. Awakening hearts unlocks regions in sequence and advances LUMI's Dormant → Awakened → Radiant → Luminary appearance tiers. Daily, regional, and weekly tasks pay credits; first-time landmark discoveries also grant a one-time seed cache. Spend credits and materials in the restoration shop to place trees, gardens, bridges, houses, beacons, and water-restoration structures in Silent River. Region progress, task rotation, credit totals, resources, unlocks, and placed structures persist in the save file.
 
 Optional rotating contracts grant resources. Gather wood and stone to build a bridge, or wood and bricks to build a shelter.
 
@@ -20,7 +20,8 @@ Optional rotating contracts grant resources. Gather wood and stone to build a br
 
 - **WASD** move · **Mouse** look · **Space** jump · **Shift** run
 - **E** interact · **Q** LUMI's light · **Tab** inventory · **M** region map
-- **B** build mode · **R** select structure · **Left click** place
+- **T** task board · **O** restoration shop
+- **B** build mode · **R** select structure · **F** rotate preview · **Left click** place · **Z** undo last build
 - **Escape** close a panel or return to the menu
 
 ## Project and tests
@@ -29,9 +30,11 @@ Optional rotating contracts grant resources. Gather wood and stone to build a br
 - `scripts/` — movement, restoration, region logic, save state, missions, and interface
 - `assets/characters/lumi.glb` — original rigged and animated LUMI model
 - `assets/characters/source/` — editable Blender source and source-folder import exclusion
-- `data/` — region, contract, and building recipe definitions
+- `data/` — region, contract, task, shop, and building recipe definitions
 - `documentation/` — setup, asset/license notes, audits, and current project scope
 - `tests/` — region, progression/save recovery, and character import smoke checks
+
+For the game vision and scope see [Game Design Document](documentation/GAME_DESIGN_DOCUMENT.md). The exact status of the requested V1 acceptance checks is recorded in [Test Report](documentation/TEST_REPORT.md); unverified visual, manual, export, and hardware checks are explicitly called out there.
 
 Run the smoke checks from a terminal with Godot 4.8:
 
@@ -43,6 +46,10 @@ $godot = '.\tools\godot-4.8\Godot_v4.8-stable_win64_console.exe'
 ```
 
 The progression smoke scene can be run by temporarily selecting `res://tests/progression_smoke.tscn` as the main scene; see the test script and current verification notes in [Playable build status](documentation/PLAYABLE_PROTOTYPE.md).
+
+## Game architecture
+
+See [Game Architecture](documentation/GAME_ARCHITECTURE.md) for the system layout, LUMI and Shadow Valley art plans, economy and task-generation rules, region identities, and the staged content plan.
 
 ## Scope
 

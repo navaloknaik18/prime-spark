@@ -17,8 +17,17 @@ var _camera_pitch: float = deg_to_rad(-8.0)
 var _build_mode := false
 var _build_index := 0
 var _build_options: Array[Dictionary] = []
+var _build_preview: MeshInstance3D
+var _valid_preview_material: StandardMaterial3D
+var _invalid_preview_material: StandardMaterial3D
+var _build_candidate := Vector3.ZERO
+var _build_rotation := 0.0
+var _build_candidate_valid := false
 var _animation_player: AnimationPlayer
 var _current_animation := ""
+var _core_sparks: MultiMeshInstance3D
+var _spark_clock := 0.0
+var _lumi_tier := ""
 
 
 func _ready() -> void:
@@ -27,6 +36,10 @@ func _ready() -> void:
 	_load_build_options()
 	_animation_player = visual.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	_play_animation("Idle")
+	_create_build_preview()
+	_create_core_sparks()
+	GameState.progression_changed.connect(_refresh_lumi_tier)
+	_refresh_lumi_tier()
 	camera_pivot.rotation.x = _camera_pitch
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -56,9 +69,11 @@ func _physics_process(delta: float) -> void:
 		GameState.request_message("LUMI's light %s." % ("brightens" if core_glow.visible else "dims"))
 	if Input.is_action_just_pressed("toggle_build"):
 		_build_mode = not _build_mode
+		_build_preview.visible = _build_mode
 		GameState.request_message("Build mode: %s" % ("ON — click to place" if _build_mode else "OFF"))
 	if Input.is_action_just_pressed("cycle_building") and _build_mode and not _build_options.is_empty():
 		_build_index = (_build_index + 1) % _build_options.size()
+		_update_preview_mesh()
 		GameState.request_message("Selected: %s" % str(_build_options[_build_index].id).capitalize())
 	if Input.is_action_just_pressed("place_building") and _build_mode:
 		_try_place_structure()
@@ -80,6 +95,25 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 	_animate_locomotion()
+
+
+func _process(_delta: float) -> void:
+	if _build_mode:
+		_update_build_preview()
+	if is_instance_valid(_core_sparks) and _core_sparks.visible:
+		_spark_clock += _delta
+		_animate_core_sparks()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if _build_mode and event is InputEventKey and event.keycode == KEY_F and event.pressed and not event.echo:
+		_build_rotation = fposmod(_build_rotation + PI * 0.25, TAU)
+		GameState.request_message("Placement rotated.")
+	elif not GameState.interface_open and event is InputEventKey and event.keycode == KEY_Z and event.pressed and not event.echo:
+		var region := get_tree().get_first_node_in_group("region_root")
+		if region != null and region.has_method("undo_last_structure"):
+			var result: Dictionary = region.undo_last_structure()
+			GameState.request_message("Removed the last structure and refunded half its placement cost." if not result.is_empty() else "There is no placed structure to undo.")
 
 
 func _animate_locomotion() -> void:
@@ -114,6 +148,7 @@ func _camera_ray(max_distance: float, collide_with_areas: bool) -> Dictionary:
 func _try_interact() -> void:
 	if _build_mode:
 		_build_mode = false
+		_build_preview.visible = false
 	var result := _camera_ray(4.0, true)
 	if result.is_empty():
 		return
@@ -126,16 +161,16 @@ func _try_place_structure() -> void:
 	if _build_options.is_empty():
 		GameState.request_message("No building recipes are available.")
 		return
-	var result := _camera_ray(18.0, false)
-	if result.is_empty():
-		GameState.request_message("Aim at the ground to place a structure.")
+	_update_build_preview()
+	if not _build_candidate_valid:
+		GameState.request_message("That space is blocked. Move the preview to clear ground.")
 		return
 	var build: Dictionary = _build_options[_build_index]
 	var cost: Dictionary = build.cost
 	if not GameState.spend(cost):
 		GameState.request_message("Need %s to build." % _format_cost(cost))
 		return
-	_create_structure(str(build.id), result.position + Vector3.UP * 0.1)
+	_create_structure(str(build.id), _build_candidate, _build_rotation, cost)
 	MissionDirector.record_event(GameState.active_region_id, "build", str(build.id), 1)
 	GameState.request_message("Built %s." % str(build.id).capitalize())
 
@@ -155,11 +190,150 @@ func _format_cost(cost: Dictionary) -> String:
 	return " and ".join(parts)
 
 
-func _create_structure(structure_id: String, world_position: Vector3) -> void:
+func _create_structure(structure_id: String, world_position: Vector3, yaw: float, resource_cost: Dictionary) -> void:
 	var root := StaticBody3D.new()
 	root.set_script(load("res://scripts/world/built_structure.gd"))
 	root.set("structure_id", structure_id)
 	root.name = "PlayerBuilt_%s" % structure_id
 	root.position = world_position
+	root.rotation.y = yaw
 	get_tree().current_scene.add_child(root)
-	GameState.record_structure(GameState.active_region_id, structure_id, world_position)
+	GameState.record_structure(GameState.active_region_id, structure_id, world_position, root.rotation, 0, resource_cost)
+	_build_preview.visible = _build_mode
+
+
+func _create_build_preview() -> void:
+	_build_preview = MeshInstance3D.new()
+	_build_preview.name = "PlacementPreview"
+	_build_preview.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_valid_preview_material = _preview_material(Color(0.25, 1.0, 0.45, 0.5))
+	_invalid_preview_material = _preview_material(Color(1.0, 0.25, 0.22, 0.55))
+	_build_preview.material_override = _valid_preview_material
+	get_tree().current_scene.add_child(_build_preview)
+	_update_preview_mesh()
+	_build_preview.visible = false
+
+
+func _update_preview_mesh() -> void:
+	if not is_instance_valid(_build_preview):
+		return
+	var footprint := Vector3(3.0, 1.0, 3.0)
+	if not _build_options.is_empty():
+		var raw: Array = _build_options[_build_index].get("footprint", [3.0, 1.0, 3.0])
+		if raw.size() == 3:
+			footprint = Vector3(float(raw[0]), maxf(0.4, float(raw[1])), float(raw[2]))
+	var preview_box := BoxMesh.new()
+	preview_box.size = footprint
+	_build_preview.mesh = preview_box
+	_build_preview.position.y = footprint.y * 0.5
+
+
+func _update_build_preview() -> void:
+	if not is_instance_valid(_build_preview):
+		return
+	var result := _camera_ray(18.0, false)
+	if result.is_empty():
+		_build_candidate_valid = false
+		_build_preview.visible = true
+		_build_preview.material_override = _invalid_preview_material
+		return
+	_build_candidate = result.position + Vector3.UP * 0.1
+	var footprint := Vector3(3.0, 1.0, 3.0)
+	if not _build_options.is_empty():
+		var raw: Array = _build_options[_build_index].get("footprint", [3.0, 1.0, 3.0])
+		if raw.size() == 3:
+			footprint = Vector3(float(raw[0]), maxf(0.4, float(raw[1])), float(raw[2]))
+	var query := PhysicsShapeQueryParameters3D.new()
+	var collision_box := BoxShape3D.new()
+	collision_box.size = footprint
+	query.shape = collision_box
+	query.transform = Transform3D(Basis(Vector3.UP, _build_rotation), _build_candidate + Vector3.UP * (footprint.y * 0.5 + 0.12))
+	query.collision_mask = 1
+	query.collide_with_bodies = true
+	query.collide_with_areas = false
+	query.exclude = [get_rid()]
+	_build_candidate_valid = Vector2(_build_candidate.x, _build_candidate.z).length() < 31.0 and get_world_3d().direct_space_state.intersect_shape(query, 8).is_empty()
+	var preview_box := _build_preview.mesh as BoxMesh
+	if preview_box == null:
+		preview_box = BoxMesh.new()
+		_build_preview.mesh = preview_box
+	preview_box.size = footprint
+	_build_preview.position = _build_candidate + Vector3.UP * (footprint.y * 0.5)
+	_build_preview.rotation.y = _build_rotation
+	_build_preview.visible = true
+	_build_preview.material_override = _valid_preview_material if _build_candidate_valid else _invalid_preview_material
+
+
+func _preview_material(color: Color) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.no_depth_test = false
+	return material
+
+
+func _create_core_sparks() -> void:
+	_core_sparks = MultiMeshInstance3D.new()
+	_core_sparks.name = "LUMI_EvolutionSparks"
+	var particle_mesh := SphereMesh.new()
+	particle_mesh.radius = 0.055
+	particle_mesh.height = 0.11
+	var particle_material := StandardMaterial3D.new()
+	particle_material.albedo_color = Color(0.42, 0.85, 1.0)
+	particle_material.emission_enabled = true
+	particle_material.emission = Color(0.4, 0.82, 1.0)
+	particle_material.emission_energy_multiplier = 1.7
+	particle_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	particle_mesh.material = particle_material
+	var instances := MultiMesh.new()
+	instances.transform_format = MultiMesh.TRANSFORM_3D
+	instances.mesh = particle_mesh
+	instances.instance_count = 8
+	_core_sparks.multimesh = instances
+	_core_sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_core_sparks.visible = false
+	visual.add_child(_core_sparks)
+	_animate_core_sparks()
+
+
+func _animate_core_sparks() -> void:
+	if not is_instance_valid(_core_sparks) or _core_sparks.multimesh == null:
+		return
+	for index in range(_core_sparks.multimesh.instance_count):
+		var angle := _spark_clock * (0.65 + float(index % 3) * 0.12) + TAU * float(index) / float(_core_sparks.multimesh.instance_count)
+		var position := Vector3(cos(angle) * 0.34, 1.18 + sin(angle * 1.7) * 0.22, sin(angle) * 0.34)
+		var particle_scale := 0.72 + 0.28 * sin(angle * 2.0)
+		var transform := Transform3D(Basis().scaled(Vector3.ONE * particle_scale), position)
+		_core_sparks.multimesh.set_instance_transform(index, transform)
+
+
+func _refresh_lumi_tier() -> void:
+	var tier := GameState.get_lumi_tier()
+	if tier == _lumi_tier:
+		return
+	var previous := _lumi_tier
+	_lumi_tier = tier
+	var tier_data: Dictionary = {
+		"Dormant": {"color": Color(0.24, 0.68, 0.96), "energy": 0.45, "range": 2.4},
+		"Awakened": {"color": Color(0.32, 0.86, 1.0), "energy": 0.72, "range": 3.6},
+		"Radiant": {"color": Color(1.0, 0.68, 0.32), "energy": 1.08, "range": 5.2},
+		"Luminary": {"color": Color(1.0, 0.84, 0.48), "energy": 1.5, "range": 7.0}
+	}[tier]
+	var core_color: Color = tier_data.color
+	core_glow.light_color = core_color
+	core_glow.light_energy = float(tier_data.energy)
+	core_glow.omni_range = float(tier_data.range)
+	_core_sparks.visible = tier in ["Radiant", "Luminary"]
+	var core_mesh := visual.find_child("Living light core", true, false) as MeshInstance3D
+	if is_instance_valid(core_mesh) and core_mesh.mesh != null:
+		for surface_index in range(core_mesh.mesh.get_surface_count()):
+			var source := core_mesh.mesh.surface_get_material(surface_index)
+			if source is StandardMaterial3D:
+				var material := (source as StandardMaterial3D).duplicate() as StandardMaterial3D
+				material.emission_enabled = true
+				material.emission = core_color
+				material.emission_energy_multiplier = 0.5 + float(tier_data.energy) * 0.9
+				core_mesh.set_surface_override_material(surface_index, material)
+	if not previous.is_empty() and previous != tier:
+		GameState.request_message("LUMI is now %s." % tier)

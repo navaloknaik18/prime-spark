@@ -1,0 +1,15 @@
+[
+  {"id":"small_tree","name":"Small Restoration Tree","credits":30,"resources":{"seeds":2,"water":1},"footprint":[1.6,3.4,1.6]},
+  {"id":"flower_garden","name":"Small Flower Garden","credits":40,"resources":{"seeds":3,"water":1},"footprint":[2.8,0.7,2.8]},
+  {"id":"medium_tree","name":"Medium Restoration Tree","credits":60,"resources":{"seeds":4,"water":2},"footprint":[2.1,5.0,2.1]},
+  {"id":"ancient_tree","name":"Ancient Restoration Tree","credits":150,"resources":{"seeds":10,"water":5},"footprint":[3.2,7.0,3.2]},
+  {"id":"bridge","name":"Small Stonewood Bridge","credits":150,"resources":{"wood":2,"stone":2},"footprint":[5.0,0.5,2.0]},
+  {"id":"large_bridge","name":"Large Stonewood Bridge","credits":300,"resources":{"wood":4,"stone":4,"metal":2},"footprint":[8.0,0.8,2.6]},
+  {"id":"small_house","name":"Restored Village House","credits":200,"resources":{"wood":4,"bricks":3},"footprint":[3.8,3.6,3.8]},
+  {"id":"village_house","name":"Village House","credits":350,"resources":{"wood":5,"stone":3,"bricks":4},"footprint":[4.6,4.4,4.6]},
+  {"id":"community_building","name":"Community Hall","credits":500,"resources":{"wood":8,"stone":8,"energy":2},"footprint":[5.6,5.2,5.6]},
+  {"id":"river_beacon","name":"Small River Restoration Beacon","region":"silent_river","credits":100,"resources":{"water":2,"energy":1},"footprint":[2.0,1.8,2.0]},
+  {"id":"river_large_beacon","name":"Large River Restoration Beacon","region":"silent_river","credits":250,"resources":{"water":5,"energy":3},"footprint":[2.8,2.5,2.8]},
+  {"id":"sunlight_beacon","name":"Small Sunlight Beacon","credits":200,"resources":{"energy":2},"footprint":[2.2,4.0,2.2]},
+  {"id":"sunlight_tower","name":"Sunlight Tower","credits":500,"resources":{"metal":4,"energy":4},"footprint":[3.0,8.0,3.0]}
+]

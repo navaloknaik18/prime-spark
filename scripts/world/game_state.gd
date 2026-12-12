@@ -8,7 +8,7 @@ const SAVE_PATH := "user://lightborn_save.json"
 const SAVE_TEMP_PATH := "user://lightborn_save.tmp"
 const SAVE_BACKUP_PATH := "user://lightborn_save.backup.json"
 const PREFERENCES_PATH := "user://lightborn_preferences.json"
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
 const STARTING_INVENTORY := {
 	"seeds": 2, "water": 2, "wood": 1, "stone": 0, "bricks": 0,
 	"metal": 0, "energy": 0, "sunlight": 0, "crystal": 0
@@ -17,6 +17,13 @@ const STARTING_INVENTORY := {
 var inventory: Dictionary = STARTING_INVENTORY.duplicate(true)
 var unlocked_regions: Array[String] = ["shadow_valley"]
 var region_progress: Dictionary = {}
+var credit_balance := 0
+var credits_earned := 0
+var credits_spent := 0
+var credit_transactions: Array[String] = []
+var task_boards: Dictionary = {}
+var task_history: Array[String] = []
+var task_rotation_history: Dictionary = {}
 var active_region_id: String = "shadow_valley"
 var interface_open := false
 var mouse_sensitivity: float = 0.0025
@@ -27,6 +34,8 @@ func _ready() -> void:
 	if has_save():
 		load_game()
 	_load_preferences()
+	if is_instance_valid(MissionDirector):
+		MissionDirector.ensure_task_board(active_region_id)
 	var master_bus := AudioServer.get_bus_index("Master")
 	if master_bus >= 0:
 		AudioServer.set_bus_volume_db(master_bus, linear_to_db(maxf(master_volume, 0.001)))
@@ -36,15 +45,26 @@ func begin_new_game() -> void:
 	inventory = STARTING_INVENTORY.duplicate(true)
 	unlocked_regions = ["shadow_valley"]
 	region_progress.clear()
+	credit_balance = 0
+	credits_earned = 0
+	credits_spent = 0
+	credit_transactions.clear()
+	task_boards.clear()
+	task_history.clear()
+	task_rotation_history.clear()
 	active_region_id = "shadow_valley"
 	progression_changed.emit()
 	inventory_changed.emit()
 	save_game()
+	if is_instance_valid(MissionDirector):
+		MissionDirector.ensure_task_board(active_region_id)
 
 
 func set_active_region(region_id: String) -> void:
 	active_region_id = region_id
 	_ensure_progress(region_id)
+	if is_instance_valid(MissionDirector):
+		MissionDirector.ensure_task_board(region_id)
 	save_game()
 
 
@@ -53,7 +73,7 @@ func _ensure_progress(region_id: String) -> Dictionary:
 		"collected": 0, "restored": 0, "discovered": false,
 		"heart_active": false, "patches": [], "collected_nodes": [],
 		"patch_states": {}, "contract_index": 0, "contract_progress": 0,
-		"structures": [], "discoveries": []
+		"structures": [], "discoveries": [], "river_channels": []
 	}
 	if not region_progress.has(region_id):
 		region_progress[region_id] = defaults.duplicate(true)
@@ -84,7 +104,7 @@ func add_resource(resource_id: String, amount: int = 1) -> void:
 
 func has_cost(cost: Dictionary) -> bool:
 	for resource_id in cost:
-		if int(inventory.get(resource_id, 0)) < int(cost[resource_id]):
+		if int(cost[resource_id]) < 0 or int(inventory.get(resource_id, 0)) < int(cost[resource_id]):
 			return false
 	return true
 
@@ -95,6 +115,42 @@ func spend(cost: Dictionary) -> bool:
 	for resource_id in cost:
 		inventory[resource_id] = int(inventory.get(resource_id, 0)) - int(cost[resource_id])
 	inventory_changed.emit()
+	save_game()
+	return true
+
+
+func grant_credits(amount: int, transaction_id: String) -> bool:
+	if amount <= 0 or transaction_id.is_empty() or credit_transactions.has(transaction_id):
+		return false
+	credit_transactions.append(transaction_id)
+	if credit_transactions.size() > 256:
+		credit_transactions.pop_front()
+	credit_balance += amount
+	credits_earned += amount
+	progression_changed.emit()
+	save_game()
+	return true
+
+
+func spend_credits(amount: int) -> bool:
+	if amount < 0 or credit_balance < amount:
+		return false
+	credit_balance -= amount
+	credits_spent += amount
+	progression_changed.emit()
+	save_game()
+	return true
+
+
+func purchase(credit_cost: int, resource_cost: Dictionary) -> bool:
+	if credit_cost < 0 or credit_balance < credit_cost or not has_cost(resource_cost):
+		return false
+	credit_balance -= credit_cost
+	credits_spent += credit_cost
+	for resource_id in resource_cost:
+		inventory[resource_id] = int(inventory.get(resource_id, 0)) - int(resource_cost[resource_id])
+	inventory_changed.emit()
+	progression_changed.emit()
 	save_game()
 	return true
 
@@ -158,16 +214,62 @@ func record_discovery(region_id: String, marker_id: String) -> void:
 	progress.discoveries.append(marker_id)
 	progress.discovered = true
 	MissionDirector.record_event(region_id, "discover", "any", 1)
+	MissionDirector.record_surprise_discovery(region_id, marker_id)
 	progression_changed.emit()
 	save_game()
 
 
-func record_structure(region_id: String, structure_id: String, position: Vector3) -> void:
+func record_structure(region_id: String, structure_id: String, position: Vector3, rotation: Vector3 = Vector3.ZERO, credit_cost: int = 0, resource_cost: Dictionary = {}) -> void:
 	var progress := _ensure_progress(region_id)
 	progress.structures.append({
 		"id": structure_id,
-		"position": [position.x, position.y, position.z]
+		"position": [position.x, position.y, position.z],
+		"rotation": [rotation.x, rotation.y, rotation.z],
+		"credit_cost": credit_cost,
+		"resource_cost": resource_cost.duplicate(true)
 	})
+	save_game()
+
+
+func remove_last_structure(region_id: String) -> Dictionary:
+	var progress := _ensure_progress(region_id)
+	var structures: Array = progress.get("structures", [])
+	if structures.is_empty():
+		return {}
+	var removed: Variant = structures.pop_back()
+	if not removed is Dictionary:
+		progress.structures = structures
+		save_game()
+		return {}
+	progress.structures = structures
+	var credit_refund := int(floor(float(removed.get("credit_cost", 0)) * 0.5))
+	credit_balance += credit_refund
+	var resource_cost: Variant = removed.get("resource_cost", {})
+	if resource_cost is Dictionary:
+		for resource_id in resource_cost:
+			var refund := int(floor(float(resource_cost[resource_id]) * 0.5))
+			if refund > 0:
+				inventory[resource_id] = int(inventory.get(resource_id, 0)) + refund
+	if str(removed.get("id", "")).begins_with("river_"):
+		var channels: Array = progress.get("river_channels", [])
+		if not channels.is_empty():
+			channels.pop_back()
+		progress.river_channels = channels
+	inventory_changed.emit()
+	progression_changed.emit()
+	save_game()
+	return removed
+
+
+func record_river_restoration(region_id: String, channel_id: String) -> void:
+	var progress := _ensure_progress(region_id)
+	var channels: Array = progress.get("river_channels", [])
+	if channels.has(channel_id):
+		return
+	channels.append(channel_id)
+	progress.river_channels = channels
+	MissionDirector.record_event(region_id, "water_restore", channel_id, 1)
+	progression_changed.emit()
 	save_game()
 
 
@@ -184,6 +286,7 @@ func activate_heart(region_id: String) -> bool:
 	if progress.heart_active:
 		return false
 	progress.heart_active = true
+	MissionDirector.record_event(region_id, "heart", region_id, 1)
 	var next_region := RegionCatalog.get_next_region(region_id)
 	if not next_region.is_empty() and not unlocked_regions.has(next_region):
 		unlocked_regions.append(next_region)
@@ -218,6 +321,17 @@ func get_restored_region_count() -> int:
 	return restored_count
 
 
+func get_lumi_tier() -> String:
+	var hearts := get_restored_region_count()
+	if hearts >= RegionCatalog.REGIONS.size():
+		return "Luminary"
+	if hearts >= 4:
+		return "Radiant"
+	if hearts >= 1:
+		return "Awakened"
+	return "Dormant"
+
+
 func is_journey_complete() -> bool:
 	return get_restored_region_count() >= RegionCatalog.REGIONS.size()
 
@@ -232,6 +346,13 @@ func save_game() -> void:
 		"inventory": inventory,
 		"unlocked_regions": unlocked_regions,
 		"region_progress": region_progress,
+		"credit_balance": credit_balance,
+		"credits_earned": credits_earned,
+		"credits_spent": credits_spent,
+		"credit_transactions": credit_transactions,
+		"task_boards": task_boards,
+		"task_history": task_history,
+		"task_rotation_history": task_rotation_history,
 		"active_region_id": active_region_id,
 		"mouse_sensitivity": mouse_sensitivity,
 		"master_volume": master_volume
@@ -311,10 +432,29 @@ func load_game() -> bool:
 		active_region_id = "shadow_valley"
 	mouse_sensitivity = clampf(float(parsed.get("mouse_sensitivity", mouse_sensitivity)), 0.001, 0.006)
 	master_volume = clampf(float(parsed.get("master_volume", master_volume)), 0.0, 1.0)
+	credit_balance = maxi(0, int(parsed.get("credit_balance", 0)))
+	credits_earned = maxi(0, int(parsed.get("credits_earned", 0)))
+	credits_spent = maxi(0, int(parsed.get("credits_spent", 0)))
+	credit_transactions.clear()
+	var loaded_transactions: Variant = parsed.get("credit_transactions", [])
+	if loaded_transactions is Array:
+		for transaction_id in loaded_transactions:
+			credit_transactions.append(str(transaction_id))
+	var loaded_boards: Variant = parsed.get("task_boards", {})
+	task_boards = loaded_boards.duplicate(true) if loaded_boards is Dictionary else {}
+	task_history.clear()
+	var loaded_task_history: Variant = parsed.get("task_history", [])
+	if loaded_task_history is Array:
+		for task_id in loaded_task_history:
+			task_history.append(str(task_id))
+	var loaded_rotation_history: Variant = parsed.get("task_rotation_history", {})
+	task_rotation_history = loaded_rotation_history.duplicate(true) if loaded_rotation_history is Dictionary else {}
 	if not unlocked_regions.has("shadow_valley"):
 		unlocked_regions.push_front("shadow_valley")
 	inventory_changed.emit()
 	progression_changed.emit()
+	if is_instance_valid(MissionDirector):
+		MissionDirector.ensure_task_board(active_region_id)
 	return true
 
 

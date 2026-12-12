@@ -10,6 +10,9 @@ var _river_material: StandardMaterial3D
 var _wildlife_added := false
 var _moon: MeshInstance3D
 var _stars: MultiMeshInstance3D
+var _night_motes: MultiMeshInstance3D
+var _mote_positions: Array[Vector3] = []
+var _mote_phases: Array[float] = []
 var _terrain_noise: FastNoiseLite
 var _day_phase := 0.18
 var _restored := false
@@ -48,10 +51,11 @@ func _process(delta: float) -> void:
 	var daylight := maxf(0.0, sin(_day_phase * TAU - PI * 0.5))
 	if not _restored:
 		daylight *= 0.2
-	_environment.background_color = _config.night_sky.lerp(_config.day_sky, daylight)
-	_environment.ambient_light_color = _config.night_sky.lightened(0.25).lerp(_config.day_sky, daylight)
-	_environment.ambient_light_energy = lerpf(0.22, 0.85, daylight)
-	_sun.light_energy = lerpf(0.08, 1.15, daylight)
+	var night_color: Color = _config.night_sky.lightened(0.1).lerp(_config.palette, 0.18)
+	_environment.background_color = night_color.lerp(_config.day_sky, daylight)
+	_environment.ambient_light_color = _config.palette.lightened(0.25).lerp(_config.day_sky, daylight)
+	_environment.ambient_light_energy = lerpf(0.34, 0.85, daylight)
+	_sun.light_energy = lerpf(0.14, 1.15, daylight)
 	_sun.light_color = Color(0.48, 0.57, 0.88).lerp(Color(1.0, 0.82, 0.58), daylight)
 	_sun.rotation.y += delta * 0.002
 	var night_visibility := 1.0 - smoothstep(0.12, 0.46, daylight)
@@ -60,6 +64,10 @@ func _process(delta: float) -> void:
 		_moon.scale = Vector3.ONE * lerpf(0.01, 1.0, night_visibility)
 	if is_instance_valid(_stars):
 		_stars.visible = night_visibility > 0.45
+	if is_instance_valid(_night_motes):
+		_night_motes.visible = night_visibility > 0.3
+		if _night_motes.visible:
+			_animate_night_motes()
 
 
 func _build_environment() -> void:
@@ -121,6 +129,41 @@ func _build_night_sky() -> void:
 	_stars.multimesh = star_multimesh
 	_stars.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_stars)
+	var mote_material := _material(_config.accent.lightened(0.18), 0.2)
+	mote_material.emission_enabled = true
+	mote_material.emission = _config.accent.lightened(0.2)
+	mote_material.emission_energy_multiplier = 1.35
+	mote_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var mote_mesh := SphereMesh.new()
+	mote_mesh.radius = 0.055
+	mote_mesh.height = 0.11
+	mote_mesh.material = mote_material
+	_night_motes = MultiMeshInstance3D.new()
+	var mote_multimesh := MultiMesh.new()
+	mote_multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	mote_multimesh.mesh = mote_mesh
+	mote_multimesh.instance_count = 14
+	for index in range(mote_multimesh.instance_count):
+		var at := Vector3(random.randf_range(-18.0, 18.0), random.randf_range(0.6, 5.5), random.randf_range(-31.0, 5.0))
+		_mote_positions.append(at)
+		_mote_phases.append(random.randf_range(0.0, TAU))
+		mote_multimesh.set_instance_transform(index, Transform3D(Basis(), at))
+	_night_motes.multimesh = mote_multimesh
+	_night_motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_night_motes.visible = false
+	add_child(_night_motes)
+
+
+func _animate_night_motes() -> void:
+	if _night_motes.multimesh == null:
+		return
+	var time_value := float(Time.get_ticks_msec()) * 0.001
+	for index in range(_mote_positions.size()):
+		var base_position: Vector3 = _mote_positions[index]
+		var at := base_position
+		at.y += sin(time_value * 1.1 + _mote_phases[index]) * 0.38
+		at.x += cos(time_value * 0.7 + _mote_phases[index]) * 0.18
+		_night_motes.multimesh.set_instance_transform(index, Transform3D(Basis(), at))
 
 
 func _build_ground() -> void:
@@ -229,7 +272,7 @@ func _build_hills() -> void:
 		var side := -1.0 if index % 2 == 0 else 1.0
 		hill.position = Vector3(side * (17.0 + float(index % 3) * 3.0), 2.0 + float(index % 4), -28.0 + float(index) * 4.2)
 		hill.scale = Vector3(5.5 + float(index % 4), 4.5 + float(index % 3), 7.0)
-		hill.material_override = _material(_config.palette.darkened(0.25 + float(index % 3) * 0.06), 1.0)
+		hill.material_override = _material(_config.palette.darkened(0.08 + float(index % 3) * 0.035), 1.0)
 		add_child(hill)
 
 
@@ -327,7 +370,7 @@ func _add_tree(at: Vector3, monument: bool) -> void:
 	crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	crown.position.y = trunk_mesh.height + crown_mesh.radius * 0.55
 	crown.scale = Vector3(1.0, 1.35, 0.9)
-	crown.material_override = _material(_config.palette.darkened(0.2), 0.95)
+	crown.material_override = _material(_config.palette.darkened(0.08), 0.95)
 	tree.add_child(crown)
 	_flora.append(crown)
 
@@ -405,7 +448,78 @@ func _spawn_saved_structures() -> void:
 		var structure_position := Vector3(float(coordinates[0]), float(coordinates[1]), float(coordinates[2]))
 		structure_position.y = maxf(structure_position.y, _terrain_height(structure_position.x, structure_position.z) + 0.1)
 		structure.position = structure_position
+		var rotation_data: Array = record.get("rotation", [0.0, 0.0, 0.0])
+		if rotation_data.size() == 3:
+			structure.rotation = Vector3(float(rotation_data[0]), float(rotation_data[1]), float(rotation_data[2]))
 		add_child(structure)
+
+
+func purchase_shop_item(item_id: String, credit_cost: int, resource_cost: Dictionary, footprint: Array) -> Dictionary:
+	if item_id.begins_with("river_") and region_id != "silent_river":
+		return {"success": false, "message": "Water restoration blueprints are available in Silent River."}
+	var player := get_tree().get_first_node_in_group("player") as CharacterBody3D
+	if player == null:
+		return {"success": false, "message": "LUMI must be in the region before building."}
+	if GameState.credit_balance < credit_cost:
+		return {"success": false, "message": "Need %d more credits for this restoration." % (credit_cost - GameState.credit_balance)}
+	if not GameState.has_cost(resource_cost):
+		return {"success": false, "message": "Missing the materials for this restoration."}
+	if footprint.size() != 3:
+		return {"success": false, "message": "This restoration blueprint has no valid footprint."}
+	var forward := -player.global_basis.z
+	var candidate := player.global_position + forward * 4.0
+	var ground_position := Vector3(candidate.x, _terrain_height(candidate.x, candidate.z), candidate.z)
+	if Vector2(ground_position.x, ground_position.z).length() > 31.0:
+		return {"success": false, "message": "This spot is too close to the edge of the region."}
+	var bounds := Vector3(float(footprint[0]), maxf(0.35, float(footprint[1])), float(footprint[2]))
+	var shape := BoxShape3D.new()
+	shape.size = bounds
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.transform = Transform3D(Basis.IDENTITY, ground_position + Vector3.UP * (bounds.y * 0.5 + 0.12))
+	query.collision_mask = 1
+	query.collide_with_bodies = true
+	query.collide_with_areas = false
+	query.exclude = [player.get_rid()]
+	if not get_world_3d().direct_space_state.intersect_shape(query, 12).is_empty():
+		return {"success": false, "message": "That space is blocked. Find clear ground nearby."}
+	if not GameState.purchase(credit_cost, resource_cost):
+		return {"success": false, "message": "The credit or material balance changed; purchase cancelled."}
+	var structure := StaticBody3D.new()
+	structure.set_script(load("res://scripts/world/built_structure.gd"))
+	structure.set("structure_id", item_id)
+	structure.name = "Restoration_%s" % item_id
+	structure.position = ground_position + Vector3.UP * 0.1
+	add_child(structure)
+	GameState.record_structure(region_id, item_id, structure.position, structure.rotation, credit_cost, resource_cost)
+	if item_id.begins_with("river_"):
+		var channel_id := "restored_channel_%02d" % GameState.get_progress(region_id).river_channels.size()
+		GameState.record_river_restoration(region_id, channel_id)
+		refresh_restoration()
+	MissionDirector.record_event(region_id, "build", item_id, 1)
+	return {"success": true}
+
+
+func undo_last_structure() -> Dictionary:
+	var removed := GameState.remove_last_structure(region_id)
+	if removed.is_empty():
+		return {}
+	var coordinates: Array = removed.get("position", [0.0, 0.0, 0.0])
+	if coordinates.size() == 3:
+		var target_position := Vector3(float(coordinates[0]), float(coordinates[1]), float(coordinates[2]))
+		var target_id := str(removed.get("id", ""))
+		var nearest: Node3D
+		var nearest_distance := INF
+		for child in get_children():
+			if child is StaticBody3D and str(child.get("structure_id")) == target_id:
+				var distance: float = child.position.distance_to(target_position)
+				if distance < nearest_distance:
+					nearest = child
+					nearest_distance = distance
+		if is_instance_valid(nearest):
+			nearest.queue_free()
+	refresh_restoration()
+	return removed
 
 
 func _spawn_hud() -> void:
@@ -427,7 +541,12 @@ func refresh_restoration() -> void:
 	if is_instance_valid(_environment):
 		_environment.fog_light_color = _config.day_sky if _restored else _config.night_sky.lightened(0.35)
 	if is_instance_valid(_river_material):
-		_river_material.albedo_color = Color(0.12, 0.72, 0.84) if _restored else Color(0.025, 0.13, 0.28)
+		var river_channels: Array = GameState.get_progress(region_id).get("river_channels", [])
+		var water_recovered: bool = _restored or not river_channels.is_empty()
+		_river_material.albedo_color = Color(0.12, 0.72, 0.84) if water_recovered else Color(0.025, 0.13, 0.28)
+		_river_material.emission_enabled = water_recovered
+		_river_material.emission = Color(0.04, 0.24, 0.32) if water_recovered else Color.BLACK
+		_river_material.emission_energy_multiplier = 0.25
 	if _restored and not _wildlife_added:
 		_wildlife_added = true
 		for index in range(3):

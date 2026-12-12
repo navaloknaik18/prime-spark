@@ -242,7 +242,7 @@ func _make_backdrop() -> ColorRect:
 func _clear_modals() -> void:
 	for child in get_children():
 		if child.name in ["ModalBackdrop", "ProfileModal", "SettingsModal", "NewGameModal"]:
-			child.free()
+			child.queue_free()
 
 
 func _set_mouse_sensitivity(value: float) -> void:
