@@ -5,7 +5,10 @@ signal progression_changed
 signal message_requested(message: String)
 
 const SAVE_PATH := "user://lightborn_save.json"
+const SAVE_TEMP_PATH := "user://lightborn_save.tmp"
+const SAVE_BACKUP_PATH := "user://lightborn_save.backup.json"
 const PREFERENCES_PATH := "user://lightborn_preferences.json"
+const SAVE_VERSION := 2
 const STARTING_INVENTORY := {
 	"seeds": 2, "water": 2, "wood": 1, "stone": 0, "bricks": 0,
 	"metal": 0, "energy": 0, "sunlight": 0, "crystal": 0
@@ -15,6 +18,7 @@ var inventory: Dictionary = STARTING_INVENTORY.duplicate(true)
 var unlocked_regions: Array[String] = ["shadow_valley"]
 var region_progress: Dictionary = {}
 var active_region_id: String = "shadow_valley"
+var interface_open := false
 var mouse_sensitivity: float = 0.0025
 var master_volume: float = 0.8
 
@@ -48,7 +52,8 @@ func _ensure_progress(region_id: String) -> Dictionary:
 	var defaults := {
 		"collected": 0, "restored": 0, "discovered": false,
 		"heart_active": false, "patches": [], "collected_nodes": [],
-		"contract_index": 0, "contract_progress": 0, "structures": [], "discoveries": []
+		"patch_states": {}, "contract_index": 0, "contract_progress": 0,
+		"structures": [], "discoveries": []
 	}
 	if not region_progress.has(region_id):
 		region_progress[region_id] = defaults.duplicate(true)
@@ -56,6 +61,10 @@ func _ensure_progress(region_id: String) -> Dictionary:
 	for key in defaults:
 		if not progress.has(key):
 			progress[key] = defaults[key]
+		elif defaults[key] is Array and not progress[key] is Array:
+			progress[key] = defaults[key].duplicate(true)
+		elif defaults[key] is Dictionary and not progress[key] is Dictionary:
+			progress[key] = defaults[key].duplicate(true)
 	return progress
 
 
@@ -64,7 +73,7 @@ func get_progress(region_id: String = "") -> Dictionary:
 
 
 func has_save() -> bool:
-	return FileAccess.file_exists(SAVE_PATH)
+	return FileAccess.file_exists(SAVE_PATH) or FileAccess.file_exists(SAVE_BACKUP_PATH)
 
 
 func add_resource(resource_id: String, amount: int = 1) -> void:
@@ -114,10 +123,32 @@ func record_restoration(region_id: String, patch_id: String) -> void:
 	if progress.patches.has(patch_id):
 		return
 	progress.patches.append(patch_id)
+	progress.patch_states[patch_id] = {"stage": "mature", "started_at": 0}
 	progress.restored = progress.patches.size()
 	MissionDirector.record_event(region_id, "restore", patch_id, 1)
 	progression_changed.emit()
 	save_game()
+
+
+func get_patch_stage(region_id: String, patch_id: String) -> String:
+	var progress := _ensure_progress(region_id)
+	var states: Dictionary = progress.patch_states
+	if states.has(patch_id):
+		var saved: Variant = states[patch_id]
+		if saved is Dictionary:
+			return str(saved.get("stage", "dormant"))
+		return str(saved)
+	return "mature" if progress.patches.has(patch_id) else "dormant"
+
+
+func set_patch_stage(region_id: String, patch_id: String, stage: String, started_at: int = 0) -> void:
+	var progress := _ensure_progress(region_id)
+	progress.patch_states[patch_id] = {"stage": stage, "started_at": started_at}
+	if stage == "mature":
+		record_restoration(region_id, patch_id)
+	else:
+		progression_changed.emit()
+		save_game()
 
 
 func record_discovery(region_id: String, marker_id: String) -> void:
@@ -171,12 +202,24 @@ func get_objective_text(region_id: String) -> String:
 	if int(progress.collected) < int(region.mission_target):
 		return "Gather %d %s  (%d/%d)" % [int(region.mission_target), str(region.resource), int(progress.collected), int(region.mission_target)]
 	if int(progress.restored) < 1:
-		return "Restore a nature patch with E"
+		return "Plant a seed, then water it to grow a tree"
 	if not bool(progress.discovered):
 		return "Find the ancient marker"
 	if not bool(progress.heart_active):
 		return "Activate the World Heart"
 	return "Region restored — explore or choose another region"
+
+
+func get_restored_region_count() -> int:
+	var restored_count := 0
+	for region in RegionCatalog.REGIONS:
+		if is_region_restored(str(region.id)):
+			restored_count += 1
+	return restored_count
+
+
+func is_journey_complete() -> bool:
+	return get_restored_region_count() >= RegionCatalog.REGIONS.size()
 
 
 func request_message(message: String) -> void:
@@ -185,6 +228,7 @@ func request_message(message: String) -> void:
 
 func save_game() -> void:
 	var payload := {
+		"schema_version": SAVE_VERSION,
 		"inventory": inventory,
 		"unlocked_regions": unlocked_regions,
 		"region_progress": region_progress,
@@ -192,9 +236,23 @@ func save_game() -> void:
 		"mouse_sensitivity": mouse_sensitivity,
 		"master_volume": master_volume
 	}
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if file:
-		file.store_string(JSON.stringify(payload))
+	var file := FileAccess.open(SAVE_TEMP_PATH, FileAccess.WRITE)
+	if file == null:
+		return
+	file.store_string(JSON.stringify(payload))
+	file.flush()
+	file = null
+	var target_path := ProjectSettings.globalize_path(SAVE_PATH)
+	var temp_path := ProjectSettings.globalize_path(SAVE_TEMP_PATH)
+	var backup_path := ProjectSettings.globalize_path(SAVE_BACKUP_PATH)
+	var had_previous := FileAccess.file_exists(SAVE_PATH)
+	if had_previous:
+		if FileAccess.file_exists(SAVE_BACKUP_PATH):
+			DirAccess.remove_absolute(backup_path)
+		if DirAccess.rename_absolute(target_path, backup_path) != OK:
+			return
+	if DirAccess.rename_absolute(temp_path, target_path) != OK and had_previous:
+		DirAccess.rename_absolute(backup_path, target_path)
 
 
 func save_preferences() -> void:
@@ -214,29 +272,59 @@ func _load_preferences() -> void:
 		return
 	var parsed = JSON.parse_string(file.get_as_text())
 	if parsed is Dictionary:
-		mouse_sensitivity = float(parsed.get("mouse_sensitivity", mouse_sensitivity))
-		master_volume = float(parsed.get("master_volume", master_volume))
+		mouse_sensitivity = clampf(float(parsed.get("mouse_sensitivity", mouse_sensitivity)), 0.001, 0.006)
+		master_volume = clampf(float(parsed.get("master_volume", master_volume)), 0.0, 1.0)
 
 
 func load_game() -> bool:
 	if not has_save():
 		return false
-	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if file == null:
-		return false
-	var parsed = JSON.parse_string(file.get_as_text())
+	var parsed: Variant = _read_save(SAVE_PATH)
+	if not parsed is Dictionary:
+		parsed = _read_save(SAVE_BACKUP_PATH)
 	if not parsed is Dictionary:
 		return false
-	inventory = parsed.get("inventory", STARTING_INVENTORY.duplicate(true))
+	if int(parsed.get("schema_version", 1)) > SAVE_VERSION:
+		return false
+	var loaded_inventory: Variant = parsed.get("inventory", STARTING_INVENTORY.duplicate(true))
+	inventory = loaded_inventory.duplicate(true) if loaded_inventory is Dictionary else STARTING_INVENTORY.duplicate(true)
+	for resource_id in STARTING_INVENTORY:
+		inventory[resource_id] = int(inventory.get(resource_id, STARTING_INVENTORY[resource_id]))
 	unlocked_regions.clear()
 	for region_id in parsed.get("unlocked_regions", ["shadow_valley"]):
 		unlocked_regions.append(str(region_id))
-	region_progress = parsed.get("region_progress", {})
+	var loaded_progress: Variant = parsed.get("region_progress", {})
+	region_progress.clear()
+	if loaded_progress is Dictionary:
+		for saved_region_id in loaded_progress:
+			if not loaded_progress[saved_region_id] is Dictionary:
+				continue
+			var is_known_region := false
+			for region in RegionCatalog.REGIONS:
+				if str(region.id) == str(saved_region_id):
+					is_known_region = true
+					break
+			if is_known_region:
+				region_progress[str(saved_region_id)] = loaded_progress[saved_region_id].duplicate(true)
 	active_region_id = str(parsed.get("active_region_id", "shadow_valley"))
-	mouse_sensitivity = float(parsed.get("mouse_sensitivity", mouse_sensitivity))
-	master_volume = float(parsed.get("master_volume", master_volume))
+	if RegionCatalog.get_region(active_region_id).id != active_region_id:
+		active_region_id = "shadow_valley"
+	mouse_sensitivity = clampf(float(parsed.get("mouse_sensitivity", mouse_sensitivity)), 0.001, 0.006)
+	master_volume = clampf(float(parsed.get("master_volume", master_volume)), 0.0, 1.0)
 	if not unlocked_regions.has("shadow_valley"):
 		unlocked_regions.push_front("shadow_valley")
 	inventory_changed.emit()
 	progression_changed.emit()
 	return true
+
+
+func _read_save(path: String) -> Variant:
+	if not FileAccess.file_exists(path):
+		return null
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return null
+	var parser := JSON.new()
+	if parser.parse(file.get_as_text()) != OK:
+		return null
+	return parser.data

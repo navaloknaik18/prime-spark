@@ -1,38 +1,24 @@
 # Project Setup Report
 
-## Repository
+## Repository and engine
 
-Initialized in the previously empty `navaloknaik18/prime-spark` repository. The game is isolated in this repository; no other project was touched.
+LIGHTBORN is a Godot 4.8 project using the built-in Compatibility renderer. It targets a 1280×720 logical viewport and has no third-party Godot addons. Open this directory in Godot 4.8 and run the configured main scene to play.
 
 ## Current implementation
 
-- Created a Godot 4 project with a 1280×720 base viewport.
-- Selected the Compatibility renderer (`gl_compatibility`) as the starting point for low-end hardware.
-- Added the requested keyboard actions to the project input map.
-- Added a labeled bootstrap screen for the project shell.
-- Added procedural LUMI graybox movement, mouse-follow camera, jump/run, and simple limb swing.
-- Added seven separate region scene entry points with region palettes, landmark silhouettes, and tailored resource goals.
-- Added gathering, inventory, rotating data-driven contracts, restoration patches, discovery, World Hearts, and sequential unlocks.
-- Added an inventory and region HUD, new/continue/region menu, LUMI profile, settings, and user-data save/load.
-- Added free-placement bridge and shelter construction with resource costs and saved placements.
-- Added a Compatibility-friendly day/night profile, restoration color shifts, river color restoration, and returning low-cost wildlife.
-- Added the intended modular project folders and this setup report.
+The project contains the seven-region playable restoration journey described in [Playable build status](PLAYABLE_PROTOTYPE.md): LUMI's third-person controller and animated model, gathering, planting and tree growth, regional objectives, discoveries, World Hearts, unlocks, rotating contracts, simple building recipes, save recovery, and menu/HUD flows. The terrain uses lightweight generated meshes to keep the Compatibility renderer practical on integrated graphics.
 
-## Proposed runtime architecture
+## Runtime architecture
 
-- Region scenes own local terrain, architecture, lighting profile, exploration points, and restoration stages.
-- Shared player, camera, interaction, resource, construction, mission, restoration, and save systems are reused by all regions.
-- Autoload services should be limited to persistent cross-scene state: game state, inventory, mission director, save/load, settings, and audio.
-- Region, resource, recipe, and mission content should be data-driven so new maps do not duplicate system code.
+- Each region has its own scene and palette while reusing shared terrain, interaction, objective, restoration, and save systems.
+- `RegionCatalog`, `MissionDirector`, and `GameState` are autoloads for shared region data, contracts, and persistent journey state.
+- Resource costs and contracts are data-driven where their definitions are shared across regions.
+- The original LUMI GLB is loaded at runtime. The Blender `.blend` source is excluded from Godot's import scan; editing the model requires Blender, but playing does not.
 
-## Asset pipeline
+## Asset pipeline and licensing
 
-Block scenes in Godot; create original models and modular building pieces in Blender; author painted textures in Krita and procedural materials in Material Maker; import via glTF/GLB; create gameplay collision and lighting in Godot; edit original sound in Audacity. Keep license/source notes alongside third-party assets.
+Original character geometry is authored in Blender and exported as glTF binary (GLB). The game uses original generated geometry and project-owned assets; there are no downloaded asset packs. See [Blender/Godot pipeline](BLENDER_GODOT_PIPELINE.md), [asset licenses](ASSET_LICENSES.md), and [third-party notices](THIRD_PARTY.md) for details.
 
-## Current scope and next work
+## Local verification
 
-This is the first playable prototype foundation. It proves the game loop and scene architecture using procedural primitives. The next production pass is a visual vertical slice for Shadow Valley: sculpted terrain, original modular architecture, a properly rigged and animated LUMI, authored lighting/materials, sound, map-specific content, and quality-of-life polish. Replace the blockout visuals incrementally while retaining the shared systems.
-
-## Local tooling note
-
-Godot and Blender were not available on the command path. The official Godot ZIP downloads stalled at zero bytes in this environment, so the project has not been opened by the Godot editor and gameplay is not runtime-tested. Static project path and whitespace checks can be run here; those do not prove GDScript or scene-import correctness.
+The project was opened through Godot 4.8's editor import path. Headless smoke tests loaded each region, checked the imported LUMI animation clips, started the main project, and exercised restoration costs, heart unlock progression, and save backup recovery. These are core smoke checks, not broad device/performance certification.

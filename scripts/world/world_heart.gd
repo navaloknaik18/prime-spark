@@ -51,7 +51,10 @@ func interact(_player: Node) -> void:
 		GameState.request_message(GameState.get_objective_text(region_id))
 		return
 	GameState.activate_heart(region_id)
-	GameState.request_message("%s awakens. Sunlight returns." % heart_name)
+	if GameState.is_journey_complete():
+		GameState.request_message("%s awakens. All seven World Hearts shine as one. The world is whole." % heart_name)
+	else:
+		GameState.request_message("%s awakens. Sunlight returns to this region." % heart_name)
 	var region := get_tree().get_first_node_in_group("region_root")
 	if region and region.has_method("refresh_restoration"):
 		region.refresh_restoration()

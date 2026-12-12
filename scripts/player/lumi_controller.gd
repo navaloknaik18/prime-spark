@@ -1,5 +1,5 @@
 extends CharacterBody3D
-# Prototype third-person controller for the LUMI movement graybox.
+# Grounded third-person controller for LUMI's original rigged character.
 
 @export var walk_speed: float = 4.2
 @export var run_speed: float = 7.0
@@ -11,24 +11,22 @@ extends CharacterBody3D
 
 @onready var camera_pivot: Node3D = $CameraPivot
 @onready var visual: Node3D = $Visual
-@onready var core_glow: OmniLight3D = $Visual/Core/CoreGlow
+@onready var core_glow: OmniLight3D = $Visual/CoreGlow
 
 var _camera_pitch: float = deg_to_rad(-8.0)
 var _build_mode := false
 var _build_index := 0
-var _walk_phase := 0.0
 var _build_options: Array[Dictionary] = []
-var _left_arm: Node3D
-var _right_arm: Node3D
-var _left_leg: Node3D
-var _right_leg: Node3D
+var _animation_player: AnimationPlayer
+var _current_animation := ""
 
 
 func _ready() -> void:
 	add_to_group("player")
 	mouse_sensitivity = GameState.mouse_sensitivity
 	_load_build_options()
-	_create_limb_pivots()
+	_animation_player = visual.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	_play_animation("Idle")
 	camera_pivot.rotation.x = _camera_pitch
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -49,6 +47,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if GameState.interface_open:
+		return
 	if Input.is_action_just_pressed("interact"):
 		_try_interact()
 	if Input.is_action_just_pressed("light_ability"):
@@ -79,47 +79,23 @@ func _physics_process(delta: float) -> void:
 		visual.rotation.y = lerp_angle(visual.rotation.y, target_yaw, minf(12.0 * delta, 1.0))
 
 	move_and_slide()
-	_animate_locomotion(delta)
+	_animate_locomotion()
 
 
-func _create_limb_pivots() -> void:
-	_left_arm = _make_limb("LeftArm", Vector3(-0.48, 1.4, 0), 0.12, 0.78)
-	_right_arm = _make_limb("RightArm", Vector3(0.48, 1.4, 0), 0.12, 0.78)
-	_left_leg = _make_limb("LeftLeg", Vector3(-0.21, 0.78, 0), 0.15, 0.92)
-	_right_leg = _make_limb("RightLeg", Vector3(0.21, 0.78, 0), 0.15, 0.92)
-
-
-func _make_limb(limb_name: String, at: Vector3, radius: float, height: float) -> Node3D:
-	var pivot := Node3D.new()
-	pivot.name = limb_name
-	pivot.position = at
-	var mesh_node := MeshInstance3D.new()
-	var mesh := CapsuleMesh.new()
-	mesh.radius = radius
-	mesh.height = height
-	mesh_node.mesh = mesh
-	mesh_node.position.y = -height * 0.38
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.49, 0.58, 0.76)
-	material.roughness = 0.78
-	mesh_node.material_override = material
-	pivot.add_child(mesh_node)
-	visual.add_child(pivot)
-	return pivot
-
-
-func _animate_locomotion(delta: float) -> void:
+func _animate_locomotion() -> void:
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
-	var moving := is_on_floor() and horizontal_speed > 0.35
-	var swing := 0.0
-	if moving:
-		_walk_phase += delta * (11.0 if horizontal_speed > walk_speed + 0.5 else 7.5)
-		swing = sin(_walk_phase) * 0.48
-	visual.position.y = move_toward(visual.position.y, 0.025 if moving else 0.0, delta * 0.25)
-	_left_arm.rotation.x = lerp(_left_arm.rotation.x, swing, minf(delta * 10.0, 1.0))
-	_right_arm.rotation.x = lerp(_right_arm.rotation.x, -swing, minf(delta * 10.0, 1.0))
-	_left_leg.rotation.x = lerp(_left_leg.rotation.x, -swing, minf(delta * 10.0, 1.0))
-	_right_leg.rotation.x = lerp(_right_leg.rotation.x, swing, minf(delta * 10.0, 1.0))
+	var desired := "Jump" if not is_on_floor() else "Idle"
+	if is_on_floor() and horizontal_speed > 0.3:
+		desired = "Run" if Input.is_action_pressed("run") else "Walk"
+	if desired != _current_animation:
+		_play_animation(desired)
+
+
+func _play_animation(animation_name: String) -> void:
+	if not is_instance_valid(_animation_player) or not _animation_player.has_animation(animation_name):
+		return
+	_animation_player.play(animation_name, 0.18)
+	_current_animation = animation_name
 
 
 func _camera_ray(max_distance: float, collide_with_areas: bool) -> Dictionary:

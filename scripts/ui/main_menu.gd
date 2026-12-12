@@ -36,7 +36,9 @@ func _build_menu() -> void:
 	subtitle.add_theme_color_override("font_color", Color(0.42, 0.7, 1.0))
 	stack.add_child(subtitle)
 	var status := Label.new()
-	status.text = "A prototype journey of light, discovery, and restoration."
+	status.text = "Restore seven regions. Bring the sun back to a world that remembers."
+	if GameState.is_journey_complete():
+		status.text = "All seven World Hearts shine. The world remembers your light."
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.add_theme_color_override("font_color", Color(0.72, 0.77, 0.88))
@@ -49,7 +51,7 @@ func _build_menu() -> void:
 	_add_button(stack, "Settings", _open_settings)
 	_add_button(stack, "Quit", func(): get_tree().quit())
 	var footer := Label.new()
-	footer.text = "Prototype build • WASD move • E interact • Q light ability"
+	footer.text = "A complete restoration journey  •  7 regions  •  WASD move  •  E interact"
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	footer.add_theme_font_size_override("font_size", 12)
 	footer.add_theme_color_override("font_color", Color(0.5, 0.57, 0.7))
