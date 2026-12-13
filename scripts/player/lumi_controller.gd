@@ -8,6 +8,8 @@ extends CharacterBody3D
 @export var mouse_sensitivity: float = 0.0025
 @export var min_pitch_degrees: float = -35.0
 @export var max_pitch_degrees: float = 55.0
+@export var character_name: String = "LUMI"
+@export var progression_visuals: bool = true
 
 @onready var camera_pivot: Node3D = $CameraPivot
 @onready var visual: Node3D = $Visual
@@ -38,8 +40,9 @@ func _ready() -> void:
 	_play_animation("Idle")
 	_create_build_preview()
 	_create_core_sparks()
-	GameState.progression_changed.connect(_refresh_lumi_tier)
-	_refresh_lumi_tier()
+	if progression_visuals:
+		GameState.progression_changed.connect(_refresh_lumi_tier)
+		_refresh_lumi_tier()
 	camera_pivot.rotation.x = _camera_pitch
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -66,7 +69,8 @@ func _physics_process(delta: float) -> void:
 		_try_interact()
 	if Input.is_action_just_pressed("light_ability"):
 		core_glow.visible = not core_glow.visible
-		GameState.request_message("LUMI's light %s." % ("brightens" if core_glow.visible else "dims"))
+		var light_label := "light" if character_name == "LUMI" else "ember"
+		GameState.request_message("%s's %s %s." % [character_name, light_label, "brightens" if core_glow.visible else "dims"])
 	if Input.is_action_just_pressed("toggle_build"):
 		_build_mode = not _build_mode
 		_build_preview.visible = _build_mode
@@ -209,7 +213,10 @@ func _create_build_preview() -> void:
 	_valid_preview_material = _preview_material(Color(0.25, 1.0, 0.45, 0.5))
 	_invalid_preview_material = _preview_material(Color(1.0, 0.25, 0.22, 0.55))
 	_build_preview.material_override = _valid_preview_material
-	get_tree().current_scene.add_child(_build_preview)
+	var preview_parent: Node = get_tree().current_scene
+	if preview_parent == null:
+		preview_parent = self
+	preview_parent.add_child(_build_preview)
 	_update_preview_mesh()
 	_build_preview.visible = false
 

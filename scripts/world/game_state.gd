@@ -28,6 +28,7 @@ var active_region_id: String = "shadow_valley"
 var interface_open := false
 var mouse_sensitivity: float = 0.0025
 var master_volume: float = 0.8
+var selected_character_id: String = "lumi"
 
 
 func _ready() -> void:
@@ -381,7 +382,8 @@ func save_preferences() -> void:
 	if file:
 		file.store_string(JSON.stringify({
 			"mouse_sensitivity": mouse_sensitivity,
-			"master_volume": master_volume
+			"master_volume": master_volume,
+			"selected_character_id": selected_character_id
 		}))
 
 
@@ -395,6 +397,8 @@ func _load_preferences() -> void:
 	if parsed is Dictionary:
 		mouse_sensitivity = clampf(float(parsed.get("mouse_sensitivity", mouse_sensitivity)), 0.001, 0.006)
 		master_volume = clampf(float(parsed.get("master_volume", master_volume)), 0.0, 1.0)
+		var character_id := str(parsed.get("selected_character_id", selected_character_id))
+		selected_character_id = character_id if character_id in ["lumi", "kuren"] else "lumi"
 
 
 func load_game() -> bool:

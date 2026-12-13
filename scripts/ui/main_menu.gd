@@ -47,6 +47,7 @@ func _build_menu() -> void:
 	var continue_button := _add_button(stack, "Continue", _continue_game)
 	continue_button.disabled = not GameState.has_save()
 	_add_button(stack, "Choose Region", _open_region_select)
+	_add_button(stack, "Choose Character · %s" % ("KUREN" if GameState.selected_character_id == "kuren" else "LUMI"), _open_character_select)
 	_add_button(stack, "LUMI Profile", _open_profile)
 	_add_button(stack, "Settings", _open_settings)
 	_add_button(stack, "Quit", func(): get_tree().quit())
@@ -158,6 +159,49 @@ func _open_profile() -> void:
 	_show_modal("LUMI", body)
 
 
+func _open_character_select() -> void:
+	_clear_modals()
+	add_child(_make_backdrop())
+	var center := CenterContainer.new()
+	center.name = "CharacterSelectModal"
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(440, 300)
+	center.add_child(panel)
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 12)
+	panel.add_child(stack)
+	var heading := Label.new()
+	heading.text = "CHOOSE YOUR WANDERER"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stack.add_child(heading)
+	var lumi := Button.new()
+	lumi.text = "LUMI — Living Light"
+	lumi.pressed.connect(_select_character.bind("lumi"))
+	stack.add_child(lumi)
+	var kuren := Button.new()
+	kuren.text = "KUREN — The Crimson Wanderer"
+	kuren.pressed.connect(_select_character.bind("kuren"))
+	stack.add_child(kuren)
+	var note := Label.new()
+	note.text = "Your choice applies to New Journey and Continue."
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	stack.add_child(note)
+	var close := Button.new()
+	close.text = "Close"
+	close.pressed.connect(_clear_modals)
+	stack.add_child(close)
+
+
+func _select_character(character_id: String) -> void:
+	GameState.selected_character_id = character_id if character_id in ["lumi", "kuren"] else "lumi"
+	GameState.save_preferences()
+	_clear_modals()
+	get_tree().reload_current_scene()
+
+
 func _open_settings() -> void:
 	_clear_modals()
 	var backdrop := _make_backdrop()
@@ -241,7 +285,7 @@ func _make_backdrop() -> ColorRect:
 
 func _clear_modals() -> void:
 	for child in get_children():
-		if child.name in ["ModalBackdrop", "ProfileModal", "SettingsModal", "NewGameModal"]:
+		if child.name in ["ModalBackdrop", "ProfileModal", "SettingsModal", "NewGameModal", "CharacterSelectModal"]:
 			child.queue_free()
 
 

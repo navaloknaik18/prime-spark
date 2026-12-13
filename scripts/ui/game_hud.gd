@@ -178,7 +178,8 @@ func _update_credits() -> void:
 	if is_instance_valid(credit_label):
 		credit_label.text = "CREDITS  %d   ·   Earned %d   ·   Spent %d" % [GameState.credit_balance, GameState.credits_earned, GameState.credits_spent]
 	if is_instance_valid(lumi_tier_label):
-		lumi_tier_label.text = "LUMI  ·  %s" % GameState.get_lumi_tier()
+		var character_name := "KUREN" if GameState.selected_character_id == "kuren" else "LUMI"
+		lumi_tier_label.text = "%s  ·  %s" % [character_name, GameState.get_lumi_tier()]
 
 
 func _update_objective() -> void:
@@ -295,7 +296,8 @@ func _build_shop() -> void:
 	heading.add_theme_color_override("font_color", Color(0.98, 0.83, 0.46))
 	stack.add_child(heading)
 	var placement_note := Label.new()
-	placement_note.text = "Purchased objects are placed on nearby clear ground in front of LUMI."
+	var character_name := "KUREN" if GameState.selected_character_id == "kuren" else "LUMI"
+	placement_note.text = "Purchased objects are placed on nearby clear ground in front of %s." % character_name
 	placement_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stack.add_child(placement_note)
 	var balance := Label.new()

@@ -429,7 +429,10 @@ func _build_world_heart() -> void:
 
 
 func _spawn_player() -> void:
-	var player_scene: PackedScene = load("res://scenes/player/lumi_graybox.tscn")
+	var player_path := "res://scenes/player/lumi_graybox.tscn"
+	if GameState.selected_character_id == "kuren":
+		player_path = "res://assets/characters/kuren/scenes/KUREN.tscn"
+	var player_scene: PackedScene = load(player_path)
 	var player := player_scene.instantiate()
 	player.position = _on_ground(Vector3(0, 0.04, 5))
 	add_child(player)
@@ -459,7 +462,7 @@ func purchase_shop_item(item_id: String, credit_cost: int, resource_cost: Dictio
 		return {"success": false, "message": "Water restoration blueprints are available in Silent River."}
 	var player := get_tree().get_first_node_in_group("player") as CharacterBody3D
 	if player == null:
-		return {"success": false, "message": "LUMI must be in the region before building."}
+		return {"success": false, "message": "The player must be in the region before building."}
 	if GameState.credit_balance < credit_cost:
 		return {"success": false, "message": "Need %d more credits for this restoration." % (credit_cost - GameState.credit_balance)}
 	if not GameState.has_cost(resource_cost):

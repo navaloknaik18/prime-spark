@@ -14,7 +14,7 @@ The Web export and GitHub Pages deployment are configured in [Web Deployment](do
 
 To host the browser build as a Gunicorn web service on Render, use the included [`render.yaml`](render.yaml) Blueprint or follow the [Render deployment steps](documentation/WEB_DEPLOYMENT.md#render-gunicorn-web-service). The Docker build exports the Godot project and runs Gunicorn to serve the files.
 
-The project uses Godot's built-in Compatibility renderer and has no third-party Godot plugins. The runtime uses the included GLB character; Blender is only needed to edit or regenerate the original character source.
+The project uses Godot's built-in Compatibility renderer and has no third-party Godot plugins. Choose either LUMI or KUREN from the main menu. KUREN is an original, rigged low-poly samurai prototype; see [KUREN character notes](assets/characters/kuren/README.md) for its limits and Blender polish steps. Blender is only needed to edit or regenerate the character sources.
 
 ## Restoration journey
 
